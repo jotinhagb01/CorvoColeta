@@ -1,1 +1,122 @@
+name: Gerar APK
 
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Montar projeto
+        run: |
+          mkdir -p src/main/java/com/jotinha/corvocoleta
+          cat > 'settings.gradle.kts' <<'CORVO_EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "CorvoColeta"
+          CORVO_EOF
+          cat > 'build.gradle.kts' <<'CORVO_EOF'
+          plugins {
+              id("com.android.application") version "8.5.2"
+              id("org.jetbrains.kotlin.android") version "2.0.20"
+          }
+
+          android {
+              namespace = "com.jotinha.corvocoleta"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.jotinha.corvocoleta"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          CORVO_EOF
+          cat > 'src/main/AndroidManifest.xml' <<'CORVO_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+
+              <application
+                  android:label="Corvo Coleta"
+                  android:icon="@android:drawable/ic_menu_compass"
+                  android:theme="@android:style/Theme.DeviceDefault">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".BubbleService"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+                      <property
+                          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="Painel flutuante de anotacao de coleta" />
+                  </service>
+              </application>
+          </manifest>
+          CORVO_EOF
+          cp Dados.kt Tela.kt Bolinha.kt src/main/java/com/jotinha/corvocoleta/
+          rm -f src/main/java/com/jotinha/corvocoleta/App.kt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compilar
+        run: gradle assembleDebug --no-daemon -Pandroid.useAndroidX=true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CorvoColeta-apk
+          path: build/outputs/apk/debug/*.apk
